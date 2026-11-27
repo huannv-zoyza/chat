@@ -620,6 +620,8 @@ export function createApi({ serverUrl, token, onUnauthorized }: Options) {
       request<import("./farm").FarmView>("POST", `/api/farm/buildings/${id}/move`, spot),
     farmUpgradeBuilding: (id: string) => request<import("./farm").FarmView>("POST", `/api/farm/buildings/${id}/upgrade`),
     farmBuyAnimal: (kind: string) => request<import("./farm").FarmView>("POST", "/api/farm/animals", { kind }),
+    farmSellAnimal: (kind: string) =>
+      request<import("./farm").FarmView>("POST", "/api/farm/animals/sell", { kind }),
     farmFeed: (id: number | "all") =>
       request<import("./farm").FarmView>("POST", "/api/farm/animals/feed", id === "all" ? { all: true } : { id }),
     farmCollect: (id: number | "all") =>

@@ -388,6 +388,17 @@ func (a *API) farmBuyAnimal(w http.ResponseWriter, r *http.Request) {
 	a.farmRespond(w, r, res, err)
 }
 
+func (a *API) farmSellAnimal(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Kind string `json:"kind"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	res, err := a.store.FarmSellAnimal(r.Context(), currentUser(r).ID, req.Kind)
+	a.farmRespond(w, r, res, err)
+}
+
 type farmAnimalReq struct {
 	ID  int64 `json:"id"`
 	All bool  `json:"all"`

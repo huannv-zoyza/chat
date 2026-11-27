@@ -269,3 +269,36 @@ func TestFarmTendStorageRoomCapsCollect(t *testing.T) {
 		t.Fatalf("states: %v (con chưa thu phải còn ready, không được cho ăn)", got)
 	}
 }
+
+func TestFarmSellAnimal(t *testing.T) {
+	e, id := tendFarm(t, 400)
+	e.buyAnimals(id, "ga", "ga", "ga")
+	e.setStock(id, "rau_muong", 1)
+	first := e.view(id, id).Animals[0].ID
+	if _, err := e.st.FarmFeed(e.ctx, id, first, false); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bán con đói trước, chỉ được nửa giá mua.
+	bal := e.balance(id)
+	if _, err := e.st.FarmSellAnimal(e.ctx, id, "ga"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.balance(id) - bal; got != 80*store.AnimalSellPct/100 {
+		t.Fatalf("sell got %d xu", got)
+	}
+	if as := e.view(id, id).Animals; len(as) != 2 || as[0].ID != first {
+		t.Fatalf("sold the fed one: %+v", as)
+	}
+
+	// Con đã có sản phẩm thì phải thu trước.
+	if _, err := e.st.FarmSellAnimal(e.ctx, id, "ga"); err != nil {
+		t.Fatal(err)
+	}
+	e.advance(20 * time.Minute)
+	if _, err := e.st.FarmSellAnimal(e.ctx, id, "ga"); err == nil {
+		t.Fatal("sold a ready animal")
+	}
+	_, err := e.st.FarmSellAnimal(e.ctx, id, "bo")
+	wantErr(t, err, store.ErrFarmNoAnimal)
+}

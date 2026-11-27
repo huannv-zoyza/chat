@@ -140,6 +140,7 @@ func (a *API) Handler(ui http.Handler) http.Handler {
 	mux.HandleFunc("POST /api/farm/animals", a.requireAuth(a.farmBuyAnimal))
 	mux.HandleFunc("POST /api/farm/animals/feed", a.requireAuth(a.farmFeed))
 	mux.HandleFunc("POST /api/farm/animals/collect", a.requireAuth(a.farmCollect))
+	mux.HandleFunc("POST /api/farm/animals/sell", a.requireAuth(a.farmSellAnimal))
 	mux.HandleFunc("POST /api/farm/orchard/plant", a.requireAuth(a.farmPlantTree))
 	mux.HandleFunc("POST /api/farm/orchard/harvest", a.requireAuth(a.farmHarvestTree))
 	mux.HandleFunc("DELETE /api/farm/orchard/{spot}", a.requireAuth(a.farmRemoveTree))

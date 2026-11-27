@@ -13268,6 +13268,14 @@ button.villager:focus-visible .villager-name {
 .farm .btn-primary:active:not(:disabled) {
   box-shadow: 0 0 0 var(--leaf-dk);
 }
+.farm .btn-danger,
+.farm .btn-danger:hover:not(:disabled) {
+  border-color: #a8321f;
+  background: linear-gradient(180deg, #ec6a50, #d4472f);
+  color: #fff;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.25);
+  box-shadow: 0 3px 0 #a8321f;
+}
 .farm .btn:disabled {
   opacity: 1;
   filter: grayscale(0.85);
@@ -16606,6 +16614,12 @@ button.villager:focus-visible .villager-name {
   display: grid;
   flex: 1;
   min-width: 0;
+}
+.animal-card > .animal-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 .stock-main b,
 .animal-card b {

@@ -228,7 +228,12 @@ Chuồng là công trình phải xây (mua) trước khi nuôi:
   Có `feed all` cho mọi con đang đói mà đủ thức ăn.
 - **Thu** (chủ): sản phẩm `1` vào kho, + XP, con vật về `hungry`. Có `collect all`.
 - Người khác **cho ăn giúp** bằng thức ăn trong kho **của chủ**? Không. Hàng xóm chỉ xem được vật nuôi.
-- Bán vật nuôi: không (đơn giản).
+- **Bán vật nuôi** (chủ): `POST /api/farm/animals/sell {kind}` bán 1 con loại đó, nhận lại `AnimalSellPct = 50%`
+  giá mua qua `earn` (đang nợ thì 50% tự trả nợ), để mua đi bán lại không có lời. Máy chủ tự chọn con: con
+  đói trước, rồi con đang làm sản phẩm (con ăn gần nhất, mất ít công nhất; thức ăn đã cho mất luôn). Con đã có
+  sản phẩm (`ready`) thì không bán được, lỗi "<Tên> đang có sản phẩm, thu trước rồi hẵng bán.". Không còn con
+  nào: `ErrFarmNoAnimal`. Giao diện: nút "Bán · N 🪙" trên thẻ vật nuôi ở tab Cửa hàng (chỉ hiện khi đang nuôi
+  loại đó), bấm hai lần để xác nhận.
 
 ## 6. Đơn hàng (xe tải)
 
@@ -258,6 +263,7 @@ POST /api/farm/buildings/{id}/upgrade                           -> FarmView
 POST /api/farm/animals         {kind}                           -> FarmView   (mua con vật)
 POST /api/farm/animals/feed    {id} | {all:true}                -> FarmView
 POST /api/farm/animals/collect {id} | {all:true}                -> FarmView + gained {xp}
+POST /api/farm/animals/sell    {kind}                           -> FarmView   (bán 1 con, nhận 50% giá mua)
 POST /api/farm/orders/{id}/deliver                              -> FarmView + gained {xu, xp}
 DELETE /api/farm/orders/{id}                                    -> FarmView
 ```

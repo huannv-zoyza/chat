@@ -666,6 +666,58 @@ func (s *Store) FarmBuyAnimal(ctx context.Context, userID int64, kind string) (F
 	return res, err
 }
 
+// AnimalSellPct: bán lại vật nuôi chỉ được bấy nhiêu % giá mua, để mua đi bán lại không có lời.
+const AnimalSellPct = 50
+
+// FarmSellAnimal: bán một con kind, nhận AnimalSellPct% giá mua. Chọn con đang đói trước, rồi tới con đang
+// làm sản phẩm (con ăn gần nhất, mất ít công nhất); con đã có sản phẩm thì phải thu trước.
+func (s *Store) FarmSellAnimal(ctx context.Context, userID int64, kind string) (FarmResult, error) {
+	res := FarmResult{OwnerID: userID}
+	var err error
+	res.Wallets, err = s.farmTx(ctx, func(op *farmOp) error {
+		k, ok := animalKindByID(kind)
+		if !ok {
+			return ErrFarmUnknownAnimal
+		}
+		animals, err := loadAnimals(ctx, op.tx, userID)
+		if err != nil {
+			return err
+		}
+		now := op.unix()
+		var pick *animalRow
+		ready := false
+		for i := range animals {
+			a := &animals[i]
+			if a.Kind.ID != k.ID {
+				continue
+			}
+			switch a.state(now) {
+			case animalReady:
+				ready = true
+			case animalHungry:
+				if pick == nil || pick.Ready != 0 {
+					pick = a
+				}
+			default:
+				if pick == nil || (pick.Ready != 0 && a.Ready > pick.Ready) {
+					pick = a
+				}
+			}
+		}
+		if pick == nil {
+			if ready {
+				return farmErr("%s đang có sản phẩm, thu trước rồi hẵng bán.", k.Name)
+			}
+			return ErrFarmNoAnimal
+		}
+		if _, err := op.tx.ExecContext(ctx, `DELETE FROM farm_animals WHERE id = ?`, pick.ID); err != nil {
+			return err
+		}
+		return op.earn(userID, k.Price*AnimalSellPct/100, "Bán "+k.Name)
+	})
+	return res, err
+}
+
 // startProducing: con vật a vừa được cho ăn, bắt đầu làm sản phẩm (chín sau Kind.TimeSec).
 // Thời gian rút ngắn theo cấp hiện tại của chủ (animal_pct).
 func (op *farmOp) startProducing(userID int64, a *animalRow, now int64) error {

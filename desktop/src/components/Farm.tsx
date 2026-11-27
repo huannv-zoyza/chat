@@ -29,6 +29,7 @@ import {
   treeLive,
   useFarmOpen,
   type Animal,
+  type AnimalKind,
   type Crop,
   type FarmLog,
   type FarmView,
@@ -1352,6 +1353,13 @@ function Farm() {
                       "Vật nuôi mới đã về chuồng 🐾",
                     )
                   }
+                  onSellAnimal={(k) =>
+                    void act(
+                      -1,
+                      () => api.farmSellAnimal(k.id),
+                      `Đã bán 1 ${k.name.toLowerCase()}, nhận ${animalSellPrice(k)} 🪙`,
+                    )
+                  }
                   onBuyPlot={() =>
                     void act(
                       -1,
@@ -2554,6 +2562,9 @@ function GiftDialog({
    Cửa hàng
    ========================================================= */
 
+/** Giá bán lại một con: một nửa giá mua (khớp AnimalSellPct phía máy chủ). */
+const animalSellPrice = (k: AnimalKind) => Math.floor(k.price / 2);
+
 function ShopPanel({
   farm,
   now,
@@ -2563,6 +2574,7 @@ function ShopPanel({
   onBuild,
   onUpgradeBuilding,
   onBuyAnimal,
+  onSellAnimal,
 }: {
   farm: FarmView;
   now: number;
@@ -2572,7 +2584,15 @@ function ShopPanel({
   onBuild: (id: string) => void;
   onUpgradeBuilding: (id: string) => void;
   onBuyAnimal: (kind: string) => void;
+  onSellAnimal: (kind: AnimalKind) => void;
 }) {
+  // bán phải bấm hai lần: lần đầu hiện giá nhận lại, lần hai mới bán
+  const [selling, setSelling] = useState<string | null>(null);
+  useEffect(() => {
+    if (!selling) return;
+    const t = window.setTimeout(() => setSelling(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [selling]);
   const balance = farm.wallet?.balance ?? 0;
   const exp = farm.expansion?.next;
   const np = exp ? { price: exp.price, level: exp.level } : farm.next_plot;
@@ -2708,6 +2728,14 @@ function ShopPanel({
                     : null;
           const feed = items.get(k.feed);
           const prod = items.get(k.product);
+          const owned = animals.filter((a) => a.kind === k.id);
+          const sellable = owned.some(
+            (a) =>
+              a.state === "hungry" ||
+              (a.state === "producing" &&
+                !!a.ready_at &&
+                new Date(a.ready_at).getTime() > now),
+          );
           return (
             <li
               key={k.id}
@@ -2722,16 +2750,42 @@ function ShopPanel({
                   Ăn {k.feed_qty} <Emo e={feed?.emoji} />{" "}
                   {feed?.name.toLowerCase() ?? k.feed} → <Emo e={prod?.emoji} />{" "}
                   {prod?.name.toLowerCase()} sau {formatGrow(effAnimalSec(k.time_sec, farm.perks))}
+                  {owned.length > 0 && ` · đang nuôi ${owned.length}`}
                 </small>
               </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                disabled={!!block || busy}
-                onClick={() => onBuyAnimal(k.id)}
-              >
-                {emo(block ?? `${k.price} 🪙`)}
-              </button>
+              <div className="animal-actions">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={!!block || busy}
+                  onClick={() => onBuyAnimal(k.id)}
+                >
+                  {emo(block ?? `${k.price} 🪙`)}
+                </button>
+                {owned.length > 0 && (
+                  <button
+                    type="button"
+                    className={`btn btn-sm${selling === k.id ? " btn-danger" : ""}`}
+                    disabled={busy || !sellable}
+                    title={
+                      sellable
+                        ? `Bán 1 con, nhận lại ${animalSellPrice(k)} xu (một nửa giá mua). Con đang ăn dở sẽ mất phần thức ăn.`
+                        : "Con nào cũng đang có sản phẩm, thu trước rồi hẵng bán."
+                    }
+                    onClick={() => {
+                      if (selling !== k.id) return setSelling(k.id);
+                      setSelling(null);
+                      onSellAnimal(k);
+                    }}
+                  >
+                    {emo(
+                      selling === k.id
+                        ? `Chắc chưa? +${animalSellPrice(k)} 🪙`
+                        : `Bán · ${animalSellPrice(k)} 🪙`,
+                    )}
+                  </button>
+                )}
+              </div>
             </li>
           );
         })}

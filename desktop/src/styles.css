@@ -1638,6 +1638,8 @@ button {
 
 .dialog-body {
   display: grid;
+  /* minmax(0, …): tiêu đề nowrap dài (tên người dùng dài) không được kéo rộng cột, tự cắt "…" */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   padding: 1.25rem 1.5rem 1.5rem;
 }
@@ -16275,7 +16277,8 @@ button.villager:focus-visible .villager-name {
   -webkit-user-select: none;
 }
 .iso-svg text {
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--font);
+  /* chữ trước, emoji sau: font emoji có cả dấu cách rất rộng, để trước thì "Máy ép" bị hở */
+  font-family: "Be Vietnam Pro", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif;
 }
 .iso-plot,
 .iso-click {

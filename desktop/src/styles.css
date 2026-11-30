@@ -17719,7 +17719,8 @@ button.villager:focus-visible .villager-name {
   font-size: 0.8rem;
   font-weight: 700;
 }
-.farm-auto-field select {
+.farm-auto-field select,
+.farm-auto-field input {
   width: 100%;
   padding: 0.25rem;
 }
@@ -17728,4 +17729,9 @@ button.villager:focus-visible .villager-name {
   align-items: center;
   gap: 0.4rem;
   font-size: 0.8rem;
+}
+.farm-auto-note {
+  margin: 0;
+  font-size: 0.75rem;
+  opacity: 0.75;
 }

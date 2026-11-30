@@ -6,7 +6,7 @@ import "testing"
 // được với xưởng ở chỗ mặc định.
 func TestFarmJuicerDefaultSpot(t *testing.T) {
 	b, ok := buildingByID(juicerID)
-	if !ok || !b.movable() || b.Size != (Size{2, 2}) || b.Price != 800 || b.Level != 6 || b.Cap != 2 || b.UpgradeCap != 4 || b.UpgradePrice != 1600 {
+	if !ok || !b.movable() || b.Size != (Size{2, 2}) || b.Price != 800 || b.Level != 6 || b.capAt(1) != 2 || b.capAt(2) != 4 || b.Prices[0] != 1600 {
 		t.Fatalf("juicer def: %+v ok=%v", b, ok)
 	}
 	if err := checkSpot(b, b.Default, map[string]Spot{}); err != nil {

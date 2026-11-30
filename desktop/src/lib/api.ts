@@ -592,8 +592,10 @@ export function createApi({ serverUrl, token, onUnauthorized }: Options) {
       request<import("./farm").FarmView>("POST", "/api/farm/plant", { plot, crop }),
     farmPlantAll: (crop: string) =>
       request<import("./farm").FarmView>("POST", "/api/farm/plant", { all: true, crop }),
-    farmAuto: (opts: { crop?: string; kitchen_recipe?: string; juicer_recipe?: string; buy_feed: boolean }) =>
+    farmAuto: (opts: Omit<import("./farmAuto").FarmAutoSettings, "on">) =>
       request<import("./farm").FarmView>("POST", "/api/farm/auto", opts),
+    /** lưu cài đặt; on: máy chủ tự làm mỗi phút kể cả khi offline */
+    farmAutoSave: (s: import("./farmAuto").FarmAutoSettings) => request<void>("PUT", "/api/farm/auto", s),
     farmHarvest: (plot: number | "all") =>
       request<import("./farm").FarmView>("POST", "/api/farm/harvest", plot === "all" ? { all: true } : { plot }),
     farmClear: (plot: number) => request<import("./farm").FarmView>("POST", "/api/farm/clear", { plot }),

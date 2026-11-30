@@ -109,12 +109,12 @@ func itemName(id string) string {
 }
 
 type buildingDef struct {
-	ID, Name     string
-	Price        int64
-	Level        int // cấp nông trại cần để xây
-	Cap          int // sức chứa cơ bản (xưởng: số lò)
-	UpgradeCap   int // sức chứa sau nâng cấp
-	UpgradePrice int64
+	ID, Name string
+	Price    int64
+	Level    int // cấp nông trại cần để xây
+	// Caps[i]: sức chứa ở cấp i+1 (xưởng: số lò); Prices[i]: giá nâng từ cấp i+1 lên i+2.
+	Caps   []int
+	Prices []int64
 	// Size khác 0: công trình tự do, đặt ở chỗ tuỳ chọn trên bản đồ (farm_place.go); Default là chỗ
 	// khi không chọn. Size 0: cố định chỗ (chuồng có hàng rào vẽ sẵn).
 	Size    Size
@@ -122,12 +122,12 @@ type buildingDef struct {
 }
 
 var buildingDefs = []buildingDef{
-	{ID: "coop", Name: "Chuồng gà", Price: 200, Level: 2, Cap: 4, UpgradeCap: 8, UpgradePrice: 400},
-	{ID: "pasture", Name: "Đồng cỏ", Price: 600, Level: 3, Cap: 3, UpgradeCap: 6, UpgradePrice: 900},
-	{ID: kitchenID, Name: "Xưởng chế biến", Price: 500, Level: 4, Cap: 2, UpgradeCap: 4, UpgradePrice: 1200,
+	{ID: "coop", Name: "Chuồng gà", Price: 200, Level: 2, Caps: []int{4, 8, 12, 16}, Prices: []int64{400, 1000, 2000}},
+	{ID: "pasture", Name: "Đồng cỏ", Price: 600, Level: 3, Caps: []int{3, 6, 9, 12}, Prices: []int64{900, 2000, 4000}},
+	{ID: kitchenID, Name: "Xưởng chế biến", Price: 500, Level: 4, Caps: []int{2, 4}, Prices: []int64{1200},
 		Size: Size{3, 2}, Default: Spot{12, 12}},
 	// Máy ép nước: chỗ mặc định (16,13) nằm dưới ao vịt, bên phải xưởng, trên đường đá ngang.
-	{ID: juicerID, Name: "Máy ép nước", Price: 800, Level: 6, Cap: 2, UpgradeCap: 4, UpgradePrice: 1600,
+	{ID: juicerID, Name: "Máy ép nước", Price: 800, Level: 6, Caps: []int{2, 4}, Prices: []int64{1600},
 		Size: Size{2, 2}, Default: Spot{16, 13}},
 }
 
@@ -142,10 +142,15 @@ func buildingByID(id string) (buildingDef, bool) {
 
 // capAt: sức chứa chuồng ở level (0 = chưa xây, 1 = cơ bản, 2 = đã nâng cấp).
 func (b buildingDef) capAt(level int) int {
-	if level >= 2 {
-		return b.UpgradeCap
+	return b.Caps[min(max(level, 1), len(b.Caps))-1]
+}
+
+// upgradePrice: giá nâng từ cấp level lên cấp kế; ok=false khi chưa xây hoặc đã tối đa.
+func (b buildingDef) upgradePrice(level int) (int64, bool) {
+	if level < 1 || level >= len(b.Caps) {
+		return 0, false
 	}
-	return b.Cap
+	return b.Prices[level-1], true
 }
 
 const (
@@ -204,7 +209,7 @@ type StorageView struct {
 }
 
 // BuildingView: Level là cấp nông trại cần để xây; Cap là sức chứa hiện tại (chưa xây: sức chứa cơ bản);
-// UpgradePrice chỉ có khi đã xây và chưa nâng cấp.
+// UpgradePrice chỉ có khi đã xây và chưa nâng cấp tối đa.
 type BuildingView struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
@@ -555,16 +560,18 @@ func (s *Store) FarmUpgradeBuilding(ctx context.Context, userID int64, id string
 		if err != nil {
 			return err
 		}
-		switch lv := built[b.ID]; {
-		case lv == 0:
+		lv := built[b.ID]
+		if lv == 0 {
 			return farmErr("Chưa xây %s.", b.Name)
-		case lv >= 2:
+		}
+		price, ok := b.upgradePrice(lv)
+		if !ok {
 			return farmErr("%s đã nâng cấp tối đa.", b.Name)
 		}
-		if err := op.spend(userID, b.UpgradePrice, "Nâng cấp "+b.Name); err != nil {
+		if err := op.spend(userID, price, "Nâng cấp "+b.Name); err != nil {
 			return err
 		}
-		_, err = op.tx.ExecContext(ctx, `UPDATE farm_buildings SET level = 2 WHERE user_id = ? AND building = ?`, userID, b.ID)
+		_, err = op.tx.ExecContext(ctx, `UPDATE farm_buildings SET level = ? WHERE user_id = ? AND building = ?`, lv+1, userID, b.ID)
 		return err
 	})
 	return res, err
@@ -651,7 +658,7 @@ func (s *Store) FarmBuyAnimal(ctx context.Context, userID int64, kind string) (F
 			}
 		}
 		if n >= b.capAt(lv) {
-			if lv < 2 {
+			if _, ok := b.upgradePrice(lv); ok {
 				return farmErr("%s đã đầy (%d con), nâng cấp để nuôi thêm.", b.Name, n)
 			}
 			return farmErr("%s đã đầy (%d con).", b.Name, n)
@@ -1216,42 +1223,47 @@ func (s *Store) FarmDeliverOrder(ctx context.Context, userID, orderID int64) (Fa
 		if err != nil {
 			return err
 		}
-		stock, err := loadStock(ctx, op.tx, userID)
-		if err != nil {
-			return err
-		}
-		for _, it := range o.Items {
-			if stock[it.Item] < it.Qty {
-				return ErrFarmOrderShort
-			}
-		}
-		for _, it := range o.Items {
-			if ok, err := op.takeStock(userID, it.Item, it.Qty); err != nil {
-				return err
-			} else if !ok {
-				return ErrFarmOrderShort
-			}
-		}
-		if err := op.emptyOrderSlot(o.ID, FarmOrderAfterDeliver); err != nil {
-			return err
-		}
-		if err := op.earn(userID, o.Xu, "Giao đơn hàng"); err != nil {
-			return err
-		}
-		if err := op.bump(userID, "earn", o.Xu); err != nil {
-			return err
-		}
-		if err := op.bump(userID, "order", 1); err != nil {
-			return err
-		}
-		lv, err := op.addXP(userID, o.XP)
-		if err != nil {
-			return err
-		}
-		res.Gained = &Gained{Xu: o.Xu, XP: o.XP, LevelUp: lv}
-		return nil
+		res.Gained, err = op.deliverOrder(userID, o)
+		return err
 	})
 	return res, err
+}
+
+// deliverOrder: trừ hàng của đơn o khỏi kho, trả xu và XP; thiếu hàng thì ErrFarmOrderShort.
+func (op *farmOp) deliverOrder(userID int64, o orderRow) (*Gained, error) {
+	stock, err := loadStock(op.ctx, op.tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range o.Items {
+		if stock[it.Item] < it.Qty {
+			return nil, ErrFarmOrderShort
+		}
+	}
+	for _, it := range o.Items {
+		if ok, err := op.takeStock(userID, it.Item, it.Qty); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, ErrFarmOrderShort
+		}
+	}
+	if err := op.emptyOrderSlot(o.ID, FarmOrderAfterDeliver); err != nil {
+		return nil, err
+	}
+	if err := op.earn(userID, o.Xu, "Giao đơn hàng"); err != nil {
+		return nil, err
+	}
+	if err := op.bump(userID, "earn", o.Xu); err != nil {
+		return nil, err
+	}
+	if err := op.bump(userID, "order", 1); err != nil {
+		return nil, err
+	}
+	lv, err := op.addXP(userID, o.XP)
+	if err != nil {
+		return nil, err
+	}
+	return &Gained{Xu: o.Xu, XP: o.XP, LevelUp: lv}, nil
 }
 
 // FarmDiscardOrder: huỷ đơn orderID; ô trống, có đơn mới sau FarmOrderAfterDiscard.
@@ -1292,8 +1304,7 @@ func (s *Store) fillFarmV2(ctx context.Context, v *FarmView, ownerID int64, f fa
 			}
 			bv.Size, bv.Spot = &size, &spot
 		}
-		if lv == 1 {
-			p := b.UpgradePrice
+		if p, ok := b.upgradePrice(lv); ok {
 			bv.UpgradePrice = &p
 		}
 		v.Buildings[i] = bv

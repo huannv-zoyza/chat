@@ -8,6 +8,12 @@ export type FarmAutoSettings = {
   kitchen_recipe?: string;
   juicer_recipe?: string;
   buy_feed: boolean;
+  /** giao mọi đơn đủ hàng */
+  deliver?: boolean;
+  /** bán hàng thừa (máy chủ giữ lại thức ăn, nguyên liệu và hàng cho đơn) */
+  sell?: boolean;
+  /** số tối thiểu mỗi loại nông sản giữ lại khi bán */
+  keep?: number;
 };
 
 export const DEFAULT_AUTO: FarmAutoSettings = { on: false, buy_feed: false };
@@ -27,6 +33,9 @@ export function loadAuto(userId: number): FarmAutoSettings {
     kitchen_recipe: str(o.kitchen_recipe),
     juicer_recipe: str(o.juicer_recipe),
     buy_feed: o.buy_feed === true,
+    deliver: o.deliver === true,
+    sell: o.sell === true,
+    keep: typeof o.keep === "number" && o.keep > 0 ? Math.floor(o.keep) : 0,
   };
 }
 
@@ -57,6 +66,7 @@ export function autoPending(view: FarmView, now: number, s: FarmAutoSettings): b
     }
   }
   if ((view.trees ?? []).some((t) => treeLive(t, now).ready)) return true;
+  if (s.deliver && (view.orders ?? []).some((o) => o.can_deliver)) return true;
   if ((view.jobs ?? []).some((j) => new Date(j.ready_at).getTime() <= now)) return true;
   const recipes = view.recipes ?? [];
   for (const b of ["kitchen", "juicer"] as const) {
@@ -98,6 +108,8 @@ export function autoSummary(a: NonNullable<NonNullable<FarmView["gained"]>["auto
   if (a.fruits) parts.push(`hái ${a.fruits} quả`);
   if (a.collected) parts.push(`thu ${a.collected} món`);
   if (a.crafted) parts.push(`nấu ${a.crafted} món`);
+  if (a.delivered) parts.push(`giao ${a.delivered} đơn`);
+  if (a.earned) parts.push(`kiếm ${a.earned} xu`);
   let t = parts.join(", ");
   if (a.spent > 0) t += `${t ? ", " : ""}tiêu ${a.spent} xu`;
   t = t || "Xong";

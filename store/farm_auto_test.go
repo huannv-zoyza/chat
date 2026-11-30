@@ -195,3 +195,93 @@ func TestFarmAutoTreeLevelUp(t *testing.T) {
 		t.Fatalf("level up: %v %+v", err, res.Gained)
 	}
 }
+
+// Giao đơn đủ hàng, bán phần thừa nhưng giữ thức ăn cho gà; xu vào ví.
+func TestFarmAutoDeliverAndSell(t *testing.T) {
+	e, id := tendFarm(t, 400)
+	e.buyAnimals(id, "ga")
+	o := e.view(id, id).Orders[0]
+	for _, it := range o.Items {
+		e.setStock(id, it.Item, it.Qty)
+	}
+	bal := e.balance(id)
+	res, err := e.st.FarmAuto(e.ctx, id, store.AutoOpts{Deliver: true})
+	if err != nil || res.Gained.Auto.Delivered == 0 || res.Gained.Auto.Earned < o.Xu {
+		t.Fatalf("deliver: %v %+v", err, res.Gained)
+	}
+	if e.balance(id) <= bal {
+		t.Fatalf("balance %d -> %d", bal, e.balance(id))
+	}
+
+	var feed store.AnimalKind
+	for _, k := range store.AnimalKinds {
+		if k.ID == "ga" {
+			feed = k
+		}
+	}
+	e.setStock(id, feed.Feed, 2*feed.FeedQty+5)
+	bal = e.balance(id)
+	res, err = e.st.FarmAuto(e.ctx, id, store.AutoOpts{Sell: true})
+	if err != nil || res.Gained.Auto.Earned <= 0 {
+		t.Fatalf("sell: %v %+v", err, res.Gained)
+	}
+	if got := e.storage(id).Stock[feed.Feed]; got != 2*feed.FeedQty {
+		t.Fatalf("kept feed %d want %d", got, 2*feed.FeedQty)
+	}
+	if e.balance(id) <= bal {
+		t.Fatalf("balance %d -> %d", bal, e.balance(id))
+	}
+}
+
+// Máy chủ tự chạy cho người bật on (kể cả offline), mỗi FarmAutoEvery giây một lần.
+func TestFarmAutoTick(t *testing.T) {
+	e := newFarmEnv(t)
+	alice, bob := e.user("alice"), e.user("bob")
+	if err := e.st.SaveFarmAuto(e.ctx, alice.ID, store.AutoOpts{On: true, Crop: "rau_muong"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SaveFarmAuto(e.ctx, bob.ID, store.AutoOpts{On: false, Crop: "rau_muong"}); err != nil {
+		t.Fatal(err)
+	}
+	wantFarmErr(t, e.st.SaveFarmAuto(e.ctx, alice.ID, store.AutoOpts{Crop: "khong_co"}))
+	if o, _ := e.st.GetFarmAuto(e.ctx, alice.ID); o == nil || !o.On || o.Crop != "rau_muong" {
+		t.Fatalf("saved: %+v", o)
+	}
+	if v := e.view(alice.ID, alice.ID); v.Auto == nil || !v.Auto.On {
+		t.Fatalf("view auto: %+v", v.Auto)
+	}
+	if _, err := e.st.FarmAutoTick(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	planted := func(id int64) int {
+		n := 0
+		for _, p := range e.view(id, id).Plots {
+			if p.State == "growing" {
+				n++
+			}
+		}
+		return n
+	}
+	if planted(alice.ID) == 0 || planted(bob.ID) != 0 {
+		t.Fatalf("alice %d bob %d", planted(alice.ID), planted(bob.ID))
+	}
+}
+
+// Giữ lại Keep mỗi loại nông sản; tiền bán hàng đủ mua hạt gieo ngay trong cùng lượt.
+func TestFarmAutoKeepAndReplant(t *testing.T) {
+	e := newFarmEnv(t)
+	alice := e.user("alice")
+	e.setStock(alice.ID, "rau_muong", 30)
+	e.leaveCoins(alice.ID, 0)
+	res, err := e.st.FarmAuto(e.ctx, alice.ID, store.AutoOpts{Sell: true, Keep: 5, Crop: "rau_muong"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := res.Gained.Auto; a.Earned <= 0 || a.Planted == 0 || len(a.Skipped) != 0 {
+		t.Fatalf("report: %+v", a)
+	}
+	if got := e.storage(alice.ID).Stock["rau_muong"]; got != 5 {
+		t.Fatalf("kept %d want 5", got)
+	}
+	wantFarmErr(t, e.st.SaveFarmAuto(e.ctx, alice.ID, store.AutoOpts{Keep: -1}))
+}

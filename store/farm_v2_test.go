@@ -251,9 +251,7 @@ func TestFarmBuildingsAndAnimals(t *testing.T) {
 	if _, err := e.st.FarmUpgradeBuilding(e.ctx, alice.ID, "coop"); err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.st.FarmUpgradeBuilding(e.ctx, alice.ID, "coop")
-	wantMsg(t, err, "Chuồng gà đã nâng cấp tối đa.")
-	if b := e.view(alice.ID, alice.ID).Buildings[0]; b.Cap != 8 || b.UpgradePrice != nil {
+	if b := e.view(alice.ID, alice.ID).Buildings[0]; b.Cap != 8 || b.UpgradePrice == nil || *b.UpgradePrice != 1000 {
 		t.Fatalf("upgraded coop: %+v", b)
 	}
 	e.st.TransferCoins(e.ctx, bob.ID, alice.ID, 1000, "")
@@ -263,7 +261,7 @@ func TestFarmBuildingsAndAnimals(t *testing.T) {
 		}
 	}
 	_, err = e.st.FarmBuyAnimal(e.ctx, alice.ID, "ga")
-	wantMsg(t, err, "Chuồng gà đã đầy (8 con).")
+	wantMsg(t, err, "Chuồng gà đã đầy (8 con), nâng cấp để nuôi thêm.")
 
 	// bò cần cấp 3 và đồng cỏ
 	_, err = e.st.FarmBuyAnimal(e.ctx, alice.ID, "bo")
@@ -1058,4 +1056,46 @@ func TestFarmBuildingSpots(t *testing.T) {
 	wantErr(t, err, store.ErrFarmNotMovable)
 	_, err = e.st.FarmMoveBuilding(e.ctx, bob.ID, "kitchen", store.Spot{X: 2, Y: 17})
 	wantMsg(t, err, "Chưa xây Xưởng chế biến.")
+}
+
+// Đồng cỏ nâng được tới cấp 4 (12 con), giá tăng dần, quá thì báo tối đa.
+func TestFarmPastureUpgradeLevels(t *testing.T) {
+	e, id := tendFarm(t, 400)
+	e.st.TransferCoins(e.ctx, e.user("carol").ID, id, 1000, "")
+	e.st.TransferCoins(e.ctx, e.user("dave").ID, id, 1000, "")
+	e.st.TransferCoins(e.ctx, e.user("erin").ID, id, 1000, "")
+	e.st.TransferCoins(e.ctx, e.user("fred").ID, id, 1000, "")
+	e.st.TransferCoins(e.ctx, e.user("gina").ID, id, 1000, "")
+	e.st.TransferCoins(e.ctx, e.user("hank").ID, id, 1000, "")
+	e.st.TransferCoins(e.ctx, e.user("ivy").ID, id, 1000, "")
+	pasture := func() store.BuildingView {
+		for _, b := range e.view(id, id).Buildings {
+			if b.ID == "pasture" {
+				return b
+			}
+		}
+		t.Fatal("no pasture")
+		return store.BuildingView{}
+	}
+	for _, want := range []struct {
+		cap   int
+		price int64
+	}{{3, 900}, {6, 2000}, {9, 4000}} {
+		b := pasture()
+		if b.Cap != want.cap || b.UpgradePrice == nil || *b.UpgradePrice != want.price {
+			t.Fatalf("pasture: %+v want %+v", b, want)
+		}
+		bal := e.balance(id)
+		if _, err := e.st.FarmUpgradeBuilding(e.ctx, id, "pasture"); err != nil {
+			t.Fatal(err)
+		}
+		if e.balance(id) != bal-want.price {
+			t.Fatalf("balance %d -> %d", bal, e.balance(id))
+		}
+	}
+	if b := pasture(); b.Cap != 12 || b.UpgradePrice != nil {
+		t.Fatalf("max pasture: %+v", b)
+	}
+	_, err := e.st.FarmUpgradeBuilding(e.ctx, id, "pasture")
+	wantMsg(t, err, "Đồng cỏ đã nâng cấp tối đa.")
 }

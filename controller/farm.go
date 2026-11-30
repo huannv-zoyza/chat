@@ -39,7 +39,8 @@ import (
 //	POST /api/farm/craft      {recipe, fill?} nấu một món ở lò trống của công trình của món (fill: mọi lò trống)
 //	POST /api/farm/craft/collect {building?, slot} | {all: true, building?}  (building mặc định: xưởng khi có slot)
 //	POST /api/farm/plant           {plot, crop} | {all: true, crop}  gieo một ô / mọi ô trống (dọn ô héo, tới khi hết xu)
-//	POST /api/farm/auto            {crop?, kitchen_recipe?, juicer_recipe?, buy_feed}  làm hết mọi việc một lần
+//	POST /api/farm/auto            {crop?, kitchen_recipe?, juicer_recipe?, buy_feed, deliver, sell}  làm hết mọi việc một lần
+//	PUT  /api/farm/auto            {on, ...như trên}  lưu cài đặt; on: máy chủ tự làm mỗi phút kể cả khi offline
 //	POST /api/farm/orchard/plant   {spot, tree}       trồng cây ăn quả vào chỗ trống
 //	POST /api/farm/orchard/harvest {spot} | {all: true}  hái quả
 //	DELETE /api/farm/orchard/{spot}                   chặt cây
@@ -417,18 +418,25 @@ func (a *API) farmTend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) farmAuto(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Crop          string `json:"crop"`
-		KitchenRecipe string `json:"kitchen_recipe"`
-		JuicerRecipe  string `json:"juicer_recipe"`
-		BuyFeed       bool   `json:"buy_feed"`
-	}
+	var req store.AutoOpts
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	res, err := a.store.FarmAuto(r.Context(), currentUser(r).ID, store.AutoOpts{
-		Crop: req.Crop, KitchenRecipe: req.KitchenRecipe, JuicerRecipe: req.JuicerRecipe, BuyFeed: req.BuyFeed})
+	res, err := a.store.FarmAuto(r.Context(), currentUser(r).ID, req)
 	a.farmRespond(w, r, res, err)
+}
+
+// farmAutoSave: lưu cài đặt tự động lên máy chủ; on=true thì máy chủ tự chạy mỗi phút kể cả khi offline.
+func (a *API) farmAutoSave(w http.ResponseWriter, r *http.Request) {
+	var req store.AutoOpts
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	if err := a.store.SaveFarmAuto(r.Context(), currentUser(r).ID, req); err != nil {
+		a.farmError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *API) farmCraft(w http.ResponseWriter, r *http.Request) {
@@ -741,6 +749,17 @@ func (a *API) farmXmasEveGift(w http.ResponseWriter, r *http.Request) {
 }
 
 // farmXmasTick (bộ hẹn giờ): thả quà Ông già Noel tới lượt, bốc thăm Ông già Noel bí mật, báo đêm Noel.
+// farmAutoTick: lượt tự động phía máy chủ cho người bật "on", đẩy ví mới cho họ.
+func (a *API) farmAutoTick(ctx context.Context) {
+	wallets, err := a.store.FarmAutoTick(ctx)
+	if err != nil {
+		log.Printf("scheduler farm auto: %v", err)
+	}
+	for _, wal := range wallets {
+		a.pushWallet(wal)
+	}
+}
+
 func (a *API) farmXmasTick(ctx context.Context) {
 	news, err := a.store.FarmXmasFinaleTick(ctx)
 	if err != nil {

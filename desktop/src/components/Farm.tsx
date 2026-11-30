@@ -433,17 +433,32 @@ function Farm() {
   const [auto, setAuto] = useState<FarmAutoSettings>(() => loadAuto(meId));
   const [autoOpen, setAutoOpen] = useState(false);
   const pausedUntil = useRef(0);
-  const patchAuto = (p: Partial<FarmAutoSettings>) =>
-    setAuto((a) => {
-      const n = { ...a, ...p };
-      saveAuto(meId, n);
-      return n;
-    });
+  const pushAuto = (n: FarmAutoSettings) =>
+    api.farmAutoSave(n).catch((e) => showToast(e instanceof Error ? e.message : String(e), "bad"));
+  const patchAuto = (p: Partial<FarmAutoSettings>) => {
+    const n = { ...auto, ...p };
+    setAuto(n);
+    saveAuto(meId, n);
+    void pushAuto(n);
+  };
+  // máy chủ là nguồn đúng (để tự làm cả khi offline); cài đặt cũ chỉ có ở máy này thì đẩy lên một lần
+  const autoSynced = useRef(false);
+  useEffect(() => {
+    if (!mine || autoSynced.current) return;
+    autoSynced.current = true;
+    if (mine.auto) {
+      setAuto(mine.auto);
+      saveAuto(meId, mine.auto);
+    } else if (auto.on || auto.crop) void pushAuto(auto);
+  }, [mine]);
   const autoOpts = () => ({
     crop: auto.crop,
     kitchen_recipe: auto.kitchen_recipe,
     juicer_recipe: auto.juicer_recipe,
     buy_feed: auto.buy_feed,
+    deliver: auto.deliver,
+    sell: auto.sell,
+    keep: auto.keep,
   });
   const runAuto = (prefix: string, onError?: (m: string) => void) =>
     act(
@@ -4673,6 +4688,36 @@ function AutoSettings({
         />
         Tự mua thức ăn khi thiếu
       </label>
+      <label className="farm-auto-check">
+        <input
+          type="checkbox"
+          checked={!!value.deliver}
+          onChange={(e) => onChange({ deliver: e.target.checked })}
+        />
+        Tự giao đơn hàng đủ hàng
+      </label>
+      <label className="farm-auto-check">
+        <input
+          type="checkbox"
+          checked={!!value.sell}
+          onChange={(e) => onChange({ sell: e.target.checked })}
+        />
+        Tự bán hàng thừa (giữ thức ăn, nguyên liệu, hàng cho đơn)
+      </label>
+      {value.sell && (
+        <label className="farm-auto-field">
+          <span>Giữ lại mỗi loại nông sản</span>
+          <input
+            type="number"
+            min={0}
+            max={9999}
+            inputMode="numeric"
+            value={value.keep ?? 0}
+            onChange={(e) => onChange({ keep: Math.min(9999, Math.max(0, Math.floor(Number(e.target.value) || 0))) })}
+          />
+        </label>
+      )}
+      <p className="farm-auto-note">Bật 🤖 Tự động thì máy chủ làm thay mỗi phút, kể cả khi bạn không vào.</p>
       <button type="button" className="btn btn-sm" onClick={onClose}>
         Xong
       </button>

@@ -156,6 +156,8 @@ export type FarmView = {
       fruits: number;
       crafted: number;
       collected: number;
+      delivered?: number;
+      earned?: number;
       spent: number;
       skipped: string[];
     };
@@ -201,6 +203,8 @@ export type FarmView = {
   xmas_tree_level?: number;
   /** số tất Noel đang treo (chưa mở) ở vườn này */
   xmas_socks?: number;
+  /** cài đặt tự động đã lưu trên máy chủ (chỉ vườn mình) */
+  auto?: import("./farmAuto").FarmAutoSettings;
 };
 
 export type XmasDrop = { id: number; owner: PublicUser; expires_at: string };

@@ -322,6 +322,7 @@ type FarmView struct {
 	XmasDecor     []string           `json:"xmas_decor,omitempty"`
 	XmasTreeLevel int                `json:"xmas_tree_level,omitempty"`
 	XmasSocks     int                `json:"xmas_socks,omitempty"` // tất Noel đang treo (chưa mở) ở vườn này
+	Auto          *AutoOpts          `json:"auto,omitempty"`       // cài đặt tự động đã lưu (chỉ vườn mình)
 }
 
 // TreeView: một cây trong vườn. State: growing | fruiting | ready.
@@ -1575,6 +1576,9 @@ func (s *Store) GetFarm(ctx context.Context, ownerID, viewerID int64) (FarmView,
 	}
 	v.Log = &log
 	if v.Market, err = s.marketView(ctx, ownerID); err != nil {
+		return FarmView{}, err
+	}
+	if v.Auto, err = s.GetFarmAuto(ctx, ownerID); err != nil {
 		return FarmView{}, err
 	}
 	return v, nil

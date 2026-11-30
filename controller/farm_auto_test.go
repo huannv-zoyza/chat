@@ -43,8 +43,16 @@ func TestFarmAutoAPI(t *testing.T) {
 	g, _ := raw["gained"].(map[string]any)
 	a, _ := g["auto"].(map[string]any)
 	if a == nil || a["harvested"] != float64(6) || a["planted"] != float64(6) || a["spent"] != float64(60) ||
-		keys(a) != "bugs,collected,crafted,fed,fruits,harvested,planted,skipped,spent,watered" {
+		keys(a) != "bugs,collected,crafted,delivered,earned,fed,fruits,harvested,planted,skipped,spent,watered" {
 		t.Fatalf("auto report: %v", g)
+	}
+
+	if code := e.do("PUT", "/api/farm/auto", alice.Token,
+		map[string]any{"on": true, "crop": "rau_muong", "sell": true}, nil); code != 204 {
+		t.Fatalf("save: %d", code)
+	}
+	if code := e.do("PUT", "/api/farm/auto", alice.Token, map[string]any{"crop": "khong_co"}, nil); code != 400 {
+		t.Fatalf("save bad crop: %d", code)
 	}
 }
 
